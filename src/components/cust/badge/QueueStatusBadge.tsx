@@ -12,7 +12,8 @@ export type QueueStatus =
   | "in_turn"
   | "done"
   | "extended"
-  | "canceled";
+  | "canceled"
+  | "no_show";
 
 interface StatusStyle {
   label: string;
@@ -44,6 +45,11 @@ const STATUS_STYLES: Record<QueueStatus, StatusStyle> = {
   },
   canceled: {
     label: "Dibatalkan",
+    icon: CircleXIcon,
+    className: "bg-error-light text-error-dark",
+  },
+  no_show: {
+    label: "Tidak hadir",
     icon: CircleXIcon,
     className: "bg-error-light text-error-dark",
   },

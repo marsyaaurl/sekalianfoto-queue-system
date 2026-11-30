@@ -36,6 +36,7 @@ const BADGE_STATUS: Record<QueueStatusValue, QueueStatus> = {
   DONE: "done",
   EXTENDED: "extended",
   CANCELED: "canceled",
+  NO_SHOW: "no_show",
 }
 
 interface QueueStatusPageProps {
@@ -127,13 +128,23 @@ export default function QueueStatusPage({ params }: QueueStatusPageProps) {
 
   const queueNumber = formatQueueNumber(queue.boothCode, queue.queueNumber)
 
-  if (queue.queueStatus === "IN_TURN" || queue.queueStatus === "DONE") {
+  if (
+    queue.queueStatus === "IN_TURN" ||
+    queue.queueStatus === "DONE" ||
+    queue.queueStatus === "NO_SHOW"
+  ) {
     return (
       <QueueStatusView
         queueNumber={queueNumber}
         boothName={queue.booth.name}
         branch={queue.booth.branch}
-        status={queue.queueStatus === "IN_TURN" ? "in_turn" : "done"}
+        status={
+          queue.queueStatus === "IN_TURN"
+            ? "in_turn"
+            : queue.queueStatus === "NO_SHOW"
+              ? "no_show"
+              : "done"
+        }
       />
     )
   }

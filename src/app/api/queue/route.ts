@@ -3,11 +3,15 @@ import { z } from "zod";
 import { prisma, QueueStatus } from "@/lib/prisma";
 import { getAdminSession } from "@/lib/auth";
 import { getJakartaBusinessDate } from "@/lib/date";
+import { calculateDistanceInMeters } from "@/lib/geofence";
 
 const registQueueSchema = z.object({
     custName: z.string().trim().min(3, "Name must be at least 3 characters long"),
     phoneNumber: z.string().trim().optional(),
     idBooth: z.string().min(1, "Booth ID is required").optional(),
+    latitude: z.unknown().optional(),
+    longitude: z.unknown().optional(),
+    accuracy: z.number().finite().nonnegative().optional(),
 });
 
 const getAllQueue = z.object({
@@ -20,9 +24,17 @@ const getAllQueue = z.object({
 
 const DEFAULT_SESSION_DURATION_MINUTES = 5;
 
+function isValidLatitude(value: unknown): value is number {
+    return typeof value === "number" && Number.isFinite(value) && value >= -90 && value <= 90;
+}
+
+function isValidLongitude(value: unknown): value is number {
+    return typeof value === "number" && Number.isFinite(value) && value >= -180 && value <= 180;
+}
+
 export async function POST(req: NextRequest) {
     try {
-        const body = await req.json().catch(() => ({}));
+        const body: unknown = await req.json().catch(() => ({}));
         const queryBoothId = req.nextUrl.searchParams.get("idBooth");
 
         const validation = registQueueSchema.safeParse(body);
@@ -68,6 +80,78 @@ export async function POST(req: NextRequest) {
                 },
                 { status: 404 }
             );
+        }
+
+        const { latitude, longitude } = validation.data;
+        const hasLatitude = latitude !== undefined;
+        const hasLongitude = longitude !== undefined;
+        const hasLocation = hasLatitude || hasLongitude;
+
+        let customerLatitude: number | undefined;
+        let customerLongitude: number | undefined;
+
+        if (hasLocation && (!hasLatitude || !hasLongitude)) {
+            return NextResponse.json(
+                {
+                    error: {
+                        code: "LOCATION_REQUIRED",
+                        message: "Both latitude and longitude are required.",
+                    },
+                },
+                { status: 400 }
+            );
+        }
+
+        if (hasLocation) {
+            if (!isValidLatitude(latitude) || !isValidLongitude(longitude)) {
+                return NextResponse.json(
+                    {
+                        error: {
+                            code: "LOCATION_INVALID",
+                            message: "Latitude or longitude is invalid.",
+                        },
+                    },
+                    { status: 400 }
+                );
+            }
+
+            customerLatitude = latitude;
+            customerLongitude = longitude;
+        }
+
+        if (booth.latitude !== null && booth.longitude !== null) {
+            if (customerLatitude === undefined || customerLongitude === undefined) {
+                return NextResponse.json(
+                    {
+                        error: {
+                            code: "LOCATION_REQUIRED",
+                            message: "Your location is required to join this queue.",
+                        },
+                    },
+                    { status: 400 }
+                );
+            }
+
+            const distanceMeters = calculateDistanceInMeters(
+                booth.latitude,
+                booth.longitude,
+                customerLatitude,
+                customerLongitude,
+            );
+
+            if (distanceMeters > booth.radiusMeters) {
+                return NextResponse.json(
+                    {
+                        error: {
+                            code: "OUT_OF_RANGE",
+                            message: "You must be near the booth to join this queue.",
+                            distance_meters: distanceMeters,
+                            radius_meters: booth.radiusMeters,
+                        },
+                    },
+                    { status: 403 }
+                );
+            }
         }
 
         const now = new Date();
@@ -215,6 +299,13 @@ export async function GET(req: NextRequest) {
             : getJakartaBusinessDate();
         const where = {
             date: businessDate,
+            queueStatus: {
+                in: [
+                    QueueStatus.WAITING,
+                    QueueStatus.IN_TURN,
+                    QueueStatus.EXTENDED,
+                ],
+            },
             ...(idBooth ? { idBooth } : {}),
             ...(search
                 ? {

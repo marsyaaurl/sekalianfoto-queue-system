@@ -14,6 +14,7 @@ enum QueueStatus {
   DONE
   EXTENDED
   CANCELED
+  NO_SHOW
 
   @@map("queue_status")
 }
@@ -51,6 +52,9 @@ model Booth {
   name        String
   branch      String
   qrFilePath  String?  @map("qr_file_path")
+  latitude    Float?   @db.DoublePrecision
+  longitude   Float?   @db.DoublePrecision
+  radiusMeters Int     @default(100) @map("radius_meters")
 
   queues      Queue[]
 
