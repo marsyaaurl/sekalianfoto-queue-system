@@ -24,6 +24,13 @@ export async function PATCH(
             )
         }
 
+        if (queue.queueStatus === QueueStatus.NO_SHOW) {
+            return NextResponse.json(
+                { message: "A no-show queue cannot be canceled. Please register again." },
+                { status: 409 }
+            )
+        }
+
         if (queue.queueStatus !== QueueStatus.WAITING) {
             return NextResponse.json(
                 { message: "Queue can not be canceled." },
@@ -31,14 +38,34 @@ export async function PATCH(
             )
         }
 
-        await prisma.queue.update({
+        const canceledQueue = await prisma.queue.updateMany({
             where: {
                 publicToken: id,
+                queueStatus: QueueStatus.WAITING,
             },
             data: {
                 queueStatus: QueueStatus.CANCELED,
             }
         })
+
+        if (canceledQueue.count !== 1) {
+            const latestQueue = await prisma.queue.findUnique({
+                where: { publicToken: id },
+                select: { queueStatus: true },
+            })
+
+            if (latestQueue?.queueStatus === QueueStatus.NO_SHOW) {
+                return NextResponse.json(
+                    { message: "A no-show queue cannot be canceled. Please register again." },
+                    { status: 409 }
+                )
+            }
+
+            return NextResponse.json(
+                { message: "Queue can not be canceled." },
+                { status: 400 }
+            )
+        }
 
         return NextResponse.json(
             { message: "Queue successfully canceled." },

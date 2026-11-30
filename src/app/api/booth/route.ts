@@ -3,10 +3,31 @@ import { prisma, QueueStatus } from "@/lib/prisma";
 import { z } from "zod";
 import { getAdminSession } from "@/lib/auth";
 import { getJakartaBusinessDate } from "@/lib/date";
+import {
+    DEFAULT_GEOFENCE_RADIUS_METERS,
+    MAX_GEOFENCE_RADIUS_METERS,
+    MIN_GEOFENCE_RADIUS_METERS,
+    getBoothGeofenceResponse,
+} from "@/lib/geofence";
 
 const createBoothSchema = z.object({
     name: z.string().trim().min(5, "Booth name must be at least 5 characters."),
     branch: z.string().trim().min(5, "Branch name must be at least 5 characters."),
+    latitude: z.number().finite().min(-90).max(90).nullable().optional(),
+    longitude: z.number().finite().min(-180).max(180).nullable().optional(),
+    radius_meters: z.number()
+        .int()
+        .min(MIN_GEOFENCE_RADIUS_METERS)
+        .max(MAX_GEOFENCE_RADIUS_METERS)
+        .optional(),
+}).superRefine((booth, context) => {
+    if ((booth.latitude == null) !== (booth.longitude == null)) {
+        context.addIssue({
+            code: "custom",
+            message: "Latitude and longitude must both be provided or both be null.",
+            path: ["latitude"],
+        });
+    }
 });
 
 const PUBLIC_APP_URL = "https://sekalianfoto-queue-system.vercel.app";
@@ -33,7 +54,7 @@ export async function POST(req: NextRequest) {
         }
 
         // 2. Validate input body
-        const body = await req.json().catch(() => ({}));
+        const body: unknown = await req.json().catch(() => ({}));
         const validation = createBoothSchema.safeParse(body);
 
         if (!validation.success) {
@@ -56,6 +77,9 @@ export async function POST(req: NextRequest) {
             data: {
                 name,
                 branch,
+                latitude: validation.data.latitude ?? null,
+                longitude: validation.data.longitude ?? null,
+                radiusMeters: validation.data.radius_meters ?? DEFAULT_GEOFENCE_RADIUS_METERS,
             },
         });
 
@@ -73,7 +97,13 @@ export async function POST(req: NextRequest) {
             {
                 message: "Booth created successfully.",
                 data: {
-                    ...updatedBooth,
+                    id: updatedBooth.id,
+                    name: updatedBooth.name,
+                    branch: updatedBooth.branch,
+                    qrFilePath: updatedBooth.qrFilePath,
+                    createdAt: updatedBooth.createdAt,
+                    updatedAt: updatedBooth.updatedAt,
+                    ...getBoothGeofenceResponse(updatedBooth),
                     activeQueueCount: 0,
                 },
             },
@@ -157,7 +187,7 @@ export async function GET() {
             { status: 200 }
         )
     } catch (err) {
-        console.error("Unexpected error on getting all booths.")
+        console.error("Unexpected error on getting all booths:", err)
 
         return NextResponse.json(
             { message: "Internal server error." },

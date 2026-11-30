@@ -8,7 +8,7 @@ export interface QueueStatusViewProps {
   queueNumber: string
   boothName: string
   branch: string
-  status: "in_turn" | "done"
+  status: "in_turn" | "done" | "no_show"
 }
 
 export default function QueueStatusView({
@@ -18,6 +18,7 @@ export default function QueueStatusView({
   status,
 }: QueueStatusViewProps) {
   const isInTurn = status === "in_turn"
+  const isNoShow = status === "no_show"
   useQueuePageAccent(isInTurn)
 
   return (
@@ -37,6 +38,14 @@ export default function QueueStatusView({
             <h1 className="text-3xl font-bold">Waktunya!</h1>
             <p className="text-sm text-background/90">
               Silakan masuk ke {boothName} dan mulai sesi fotomu.
+            </p>
+          </div>
+        )}
+        {isNoShow && (
+          <div className="flex flex-col gap-2 text-center">
+            <h1 className="text-3xl font-bold">Giliranmu terlewat</h1>
+            <p className="text-sm text-muted-foreground">
+              Scan QR di booth untuk daftar ulang dengan nomor antrean baru.
             </p>
           </div>
         )}
@@ -66,29 +75,39 @@ export default function QueueStatusView({
             <div className="absolute inset-x-6 top-1/2 border-t border-dashed" />
           </div>
           <div className="flex flex-col items-center gap-3 px-6 pt-3 pb-6 text-center">
-            <QueueStatusBadge status={isInTurn ? "in_turn" : "done"} />
+            <QueueStatusBadge
+              status={isInTurn ? "in_turn" : isNoShow ? "no_show" : "done"}
+            />
             <p className="font-semibold">
               {isInTurn
                 ? `Masuk ke ${boothName} sekarang →`
-                : "Terima kasih sudah berfoto!"}
+                : isNoShow
+                  ? "Kamu perlu mendaftar ulang untuk mendapatkan nomor antrean baru."
+                  : "Terima kasih sudah berfoto!"}
             </p>
           </div>
         </section>
 
         {!isInTurn && (
           <>
-            <p className="text-center text-sm leading-relaxed text-muted-foreground">
-              Semoga harimu bikin seru ya. Sampai ketemu lagi di {branch}.
-            </p>
+            {!isNoShow && (
+              <p className="text-center text-sm leading-relaxed text-muted-foreground">
+                Semoga harimu bikin seru ya. Sampai ketemu lagi di {branch}.
+              </p>
+            )}
 
             <aside className="mt-auto flex items-center gap-3 rounded-2xl border bg-card p-4">
               <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-accent/10 text-accent">
                 <QrCodeIcon aria-hidden className="size-5" />
               </span>
               <div>
-                <p className="text-sm font-bold">Mau foto lagi?</p>
+                <p className="text-sm font-bold">
+                  {isNoShow ? "Daftar ulang" : "Mau foto lagi?"}
+                </p>
                 <p className="text-xs text-muted-foreground">
-                  Scan QR di booth untuk antre lagi.
+                  {isNoShow
+                    ? "Scan QR di booth untuk mendapatkan nomor antrean baru."
+                    : "Scan QR di booth untuk antre lagi."}
                 </p>
               </div>
             </aside>

@@ -18,6 +18,7 @@ export type QueueStatusValue =
   | "DONE"
   | "EXTENDED"
   | "CANCELED"
+  | "NO_SHOW"
 
 export interface CreateQueueInput {
   name: string
