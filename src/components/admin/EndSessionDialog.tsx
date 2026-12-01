@@ -1,15 +1,6 @@
 "use client"
 
-import { Button } from "@/components/ui/button"
-import {
-  Dialog,
-  DialogClose,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog"
+import { ConfirmActionDialog } from "@/components/admin/ConfirmActionDialog"
 
 export interface EndSessionDialogProps {
   open: boolean
@@ -34,25 +25,14 @@ export function EndSessionDialog({
   onConfirm,
 }: EndSessionDialogProps) {
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent showCloseButton={false}>
-        <DialogHeader>
-          <DialogTitle className="text-2xl">
-            Akhiri sesi {queueNumber}?
-          </DialogTitle>
-          <DialogDescription className="text-base">
-            Pastikan pelanggan sudah keluar dari booth.{" "}
-            {buildNextTurnSentence(nextQueueNumber)} Aksi ini tidak bisa
-            dibatalkan.
-          </DialogDescription>
-        </DialogHeader>
-        <DialogFooter>
-          <DialogClose render={<Button variant="outline" />}>
-            Kembali
-          </DialogClose>
-          <Button onClick={onConfirm}>Akhiri sesi</Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+    <ConfirmActionDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      title={`Akhiri sesi ${queueNumber}?`}
+      description={`Pastikan pelanggan sudah keluar dari booth. ${buildNextTurnSentence(nextQueueNumber)} Aksi ini tidak bisa dibatalkan.`}
+      cancelLabel="Kembali"
+      confirmLabel="Akhiri sesi"
+      onConfirm={onConfirm}
+    />
   )
 }

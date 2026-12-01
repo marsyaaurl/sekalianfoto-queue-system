@@ -2,6 +2,7 @@
 
 import { PencilIcon, Trash2Icon } from "lucide-react"
 
+import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
   Table,
@@ -11,13 +12,18 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
+import { BOOTH_TABLE_MESSAGES } from "@/lib/admin-messages"
 import { cn } from "@/lib/utils"
 
+// The API sends radius_meters as null whenever the booth has no coordinates.
 export interface Booth {
   id: string
   name: string
   branch: string
   activeQueueCount: number
+  latitude: number | null
+  longitude: number | null
+  radius_meters: number | null
 }
 
 export interface BoothTableProps {
@@ -32,6 +38,7 @@ export interface BoothTableProps {
 const COLUMN_HEADERS = [
   "Nama booth",
   "Cabang",
+  BOOTH_TABLE_MESSAGES.radiusHeader,
   "Antrean aktif",
   "QR code",
   "Aksi",
@@ -125,6 +132,28 @@ function formatActiveQueue(count: number): string {
   return count === 0 ? EMPTY_QUEUE_LABEL : `${count} ${QUEUE_COUNT_UNIT}`
 }
 
+function hasLocation(booth: Booth): boolean {
+  return booth.latitude !== null && booth.longitude !== null
+}
+
+function formatRadius(radiusMeters: number | null): string {
+  if (radiusMeters === null) return BOOTH_TABLE_MESSAGES.radiusPlaceholder
+  return `${radiusMeters} ${BOOTH_TABLE_MESSAGES.radiusUnit}`
+}
+
+function RadiusCell({ booth }: { booth: Booth }) {
+  if (hasLocation(booth)) return <>{formatRadius(booth.radius_meters)}</>
+
+  return (
+    <div className="flex items-center gap-2">
+      <span>{formatRadius(null)}</span>
+      <Badge variant="outline" className="h-6 px-2.5 text-xs text-muted-foreground">
+        {BOOTH_TABLE_MESSAGES.locationNotSet}
+      </Badge>
+    </div>
+  )
+}
+
 function EmptyRow() {
   return (
     <TableRow>
@@ -167,6 +196,9 @@ export function BoothTable({
             <TableRow key={booth.id} className="h-16">
               <TableCell className="px-4 font-bold">{booth.name}</TableCell>
               <TableCell className="px-4">{booth.branch}</TableCell>
+              <TableCell className="px-4">
+                <RadiusCell booth={booth} />
+              </TableCell>
               <TableCell className="px-4">
                 {formatActiveQueue(booth.activeQueueCount)}
               </TableCell>

@@ -251,7 +251,13 @@ export default function AdminBoothPage() {
         mode={formBooth ? "edit" : "create"}
         initialValues={
           formBooth
-            ? { name: formBooth.name, branch: formBooth.branch }
+            ? {
+                name: formBooth.name,
+                branch: formBooth.branch,
+                latitude: formBooth.latitude,
+                longitude: formBooth.longitude,
+                radius_meters: formBooth.radius_meters,
+              }
             : undefined
         }
         isSubmitting={isFormSubmitting}

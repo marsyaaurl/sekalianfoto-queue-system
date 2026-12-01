@@ -7,9 +7,13 @@ export interface ManagedBooth extends Booth {
   activeQueueCount: number
 }
 
+// Mirrors the POST /api/booth and PATCH /api/booth/[id] request body.
 export interface BoothInput {
   name: string
   branch: string
+  latitude: number | null
+  longitude: number | null
+  radius_meters: number
 }
 
 export type MutationResult<TData = void> =
@@ -18,13 +22,17 @@ export type MutationResult<TData = void> =
 
 export type BoothLoadStatus = "loading" | "ready" | "error"
 
-// Mirrors the fields GET /api/booth selects.
+// Mirrors the fields GET /api/booth selects. The geofence fields are optional
+// because the list endpoint does not select them yet; missing means "not set".
 interface BoothRecord {
   id: string
   name: string
   branch: string
   qrFilePath: string | null
   activeQueueCount: number
+  latitude?: number | null
+  longitude?: number | null
+  radius_meters?: number | null
 }
 
 interface ApiResponse {
@@ -95,6 +103,9 @@ function toManagedBooth(record: BoothRecord): ManagedBooth {
     branch: record.branch,
     qrFilePath: record.qrFilePath,
     activeQueueCount: record.activeQueueCount,
+    latitude: record.latitude ?? null,
+    longitude: record.longitude ?? null,
+    radius_meters: record.radius_meters ?? null,
   }
 }
 
