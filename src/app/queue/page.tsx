@@ -1,38 +1,28 @@
 "use client"
 
 import { use, useEffect, useState } from "react"
-import { useRouter } from "next/navigation"
 
 import BranchLocationBadge from "@/components/cust/badge/BranchLocationBadge"
+import LocationBanner from "@/components/cust/LocationBanner"
+import LocationIssueDialog from "@/components/cust/LocationIssueDialog"
 import QueueForm from "@/components/cust/QueueForm"
-import {
-  ApiRequestError,
-  createQueue,
-  getBooth,
-  type BoothDetail,
-} from "@/lib/queue-api"
+import { useQueueRegistration } from "@/hooks/useQueueRegistration"
+import { getBooth, type BoothDetail } from "@/lib/queue-api"
 
 const MISSING_BOOTH_MESSAGE =
   "Booth tidak ditemukan. Coba scan ulang QR code di booth."
-const GENERIC_ERROR_MESSAGE = "Terjadi kesalahan. Coba lagi sebentar lagi."
 
 interface QueuePageProps {
   searchParams: Promise<{ [key: string]: string | string[] | undefined }>
 }
 
-interface QueueFormData {
-  name: string
-  phone_number?: string
-}
-
 export default function QueuePage({ searchParams }: QueuePageProps) {
-  const router = useRouter()
   const params = use(searchParams)
   const idBooth = typeof params.idBooth === "string" ? params.idBooth : ""
 
-  const [isSubmitting, setIsSubmitting] = useState(false)
-  const [submitError, setSubmitError] = useState("")
   const [booth, setBooth] = useState<BoothDetail | null>(null)
+  const [boothError, setBoothError] = useState("")
+  const registration = useQueueRegistration(idBooth)
 
   useEffect(() => {
     if (!idBooth) return
@@ -44,7 +34,7 @@ export default function QueuePage({ searchParams }: QueuePageProps) {
         if (isActive) setBooth(boothData)
       })
       .catch(() => {
-        if (isActive) setSubmitError(MISSING_BOOTH_MESSAGE)
+        if (isActive) setBoothError(MISSING_BOOTH_MESSAGE)
       })
 
     return () => {
@@ -52,30 +42,7 @@ export default function QueuePage({ searchParams }: QueuePageProps) {
     }
   }, [idBooth])
 
-  const handleSubmit = async (data: QueueFormData) => {
-    if (!idBooth) {
-      setSubmitError(MISSING_BOOTH_MESSAGE)
-      return
-    }
-
-    setIsSubmitting(true)
-    setSubmitError("")
-
-    try {
-      const queue = await createQueue(
-        { name: data.name, phoneNumber: data.phone_number },
-        idBooth,
-      )
-      router.push(`/queue/${queue.publicToken}`)
-    } catch (error) {
-      setSubmitError(
-        error instanceof ApiRequestError
-          ? error.message
-          : GENERIC_ERROR_MESSAGE,
-      )
-      setIsSubmitting(false)
-    }
-  }
+  const errorMessage = registration.submitError || boothError
 
   return (
     <div className="flex flex-1 flex-col justify-center gap-6 pb-10">
@@ -95,12 +62,18 @@ export default function QueuePage({ searchParams }: QueuePageProps) {
           </div>
         )}
       </div>
-      {submitError && (
+      <LocationBanner status={registration.locationStatus} />
+      {errorMessage && (
         <p role="alert" className="rounded-xl bg-error-light px-4 py-3 text-error">
-          {submitError}
+          {errorMessage}
         </p>
       )}
-      <QueueForm onSubmit={handleSubmit} isLoading={isSubmitting} />
+      <QueueForm onSubmit={registration.submit} phase={registration.phase} />
+      <LocationIssueDialog
+        issue={registration.locationIssue}
+        onRetry={registration.retryLocation}
+        onClose={registration.closeLocationIssue}
+      />
     </div>
   )
 }

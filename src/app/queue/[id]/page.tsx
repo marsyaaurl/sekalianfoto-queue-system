@@ -7,9 +7,11 @@ import QueueStatusBadge, {
   type QueueStatus,
 } from "@/components/cust/badge/QueueStatusBadge"
 import CancelDialog from "@/components/cust/CancelDialog"
+import NoShowStatusCard from "@/components/cust/NoShowStatusCard"
 import NotificationBanner from "@/components/cust/NotificationBanner"
 import QueueCard from "@/components/cust/QueueCard"
 import QueueStatusView from "@/components/cust/QueueStatusView"
+import ReRegisterHint from "@/components/cust/ReRegisterHint"
 import { Button } from "@/components/ui/button"
 import {
   ApiRequestError,
@@ -23,6 +25,8 @@ import { useProgressNotification } from "@/lib/use-progress-notification"
 import { useTurnNotification } from "@/lib/use-turn-notification"
 
 const POLL_INTERVAL_MS = 5000
+// A missed turn never changes back, so there is nothing left to refresh.
+const STATUSES_WITHOUT_POLLING: readonly QueueStatusValue[] = ["NO_SHOW"]
 const QUEUE_NUMBER_DIGITS = 3
 const LOADING_MESSAGE = "Memuat antreanmu..."
 const GENERIC_ERROR_MESSAGE = "Terjadi kesalahan. Coba lagi sebentar lagi."
@@ -63,6 +67,9 @@ function useQueueDetail(publicToken: string) {
         if (!isActive) return
         setQueue(detail)
         setErrorMessage("")
+        if (STATUSES_WITHOUT_POLLING.includes(detail.queueStatus)) {
+          clearInterval(timer)
+        }
       } catch (error) {
         if (!isActive) return
         setErrorMessage(
@@ -73,8 +80,8 @@ function useQueueDetail(publicToken: string) {
       }
     }
 
-    load()
     const timer = setInterval(load, POLL_INTERVAL_MS)
+    load()
 
     return () => {
       isActive = false
@@ -128,23 +135,28 @@ export default function QueueStatusPage({ params }: QueueStatusPageProps) {
 
   const queueNumber = formatQueueNumber(queue.boothCode, queue.queueNumber)
 
-  if (
-    queue.queueStatus === "IN_TURN" ||
-    queue.queueStatus === "DONE" ||
-    queue.queueStatus === "NO_SHOW"
-  ) {
+  if (queue.queueStatus === "NO_SHOW") {
+    return (
+      <div className="flex flex-1 flex-col gap-6">
+        <div className="flex justify-center">
+          <BranchLocationBadge
+            boothName={queue.booth.name}
+            branch={queue.booth.branch}
+          />
+        </div>
+        <NoShowStatusCard />
+        <ReRegisterHint />
+      </div>
+    )
+  }
+
+  if (queue.queueStatus === "IN_TURN" || queue.queueStatus === "DONE") {
     return (
       <QueueStatusView
         queueNumber={queueNumber}
         boothName={queue.booth.name}
         branch={queue.booth.branch}
-        status={
-          queue.queueStatus === "IN_TURN"
-            ? "in_turn"
-            : queue.queueStatus === "NO_SHOW"
-              ? "no_show"
-              : "done"
-        }
+        status={queue.queueStatus === "IN_TURN" ? "in_turn" : "done"}
       />
     )
   }
