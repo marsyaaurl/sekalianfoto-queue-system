@@ -4,6 +4,7 @@ import {
   CircleXIcon,
   HourglassIcon,
   TimerResetIcon,
+  UserRoundXIcon,
   type LucideIcon,
 } from "lucide-react";
 
@@ -21,37 +22,48 @@ interface StatusStyle {
   className: string;
 }
 
+// Shared with other screens (for example the admin history page) so wording stays identical.
+export const QUEUE_STATUS_LABELS: Record<QueueStatus, string> = {
+  waiting: "Menunggu",
+  in_turn: "Giliranmu",
+  extended: "Diperpanjang",
+  done: "Selesai",
+  canceled: "Dibatalkan",
+  no_show: "Tidak hadir",
+};
+
 // Every status pairs its colour with an icon so it never relies on colour alone.
 const STATUS_STYLES: Record<QueueStatus, StatusStyle> = {
   waiting: {
-    label: "Menunggu",
+    label: QUEUE_STATUS_LABELS.waiting,
     icon: HourglassIcon,
     className: "bg-secondary text-foreground",
   },
   in_turn: {
-    label: "Giliranmu",
+    label: QUEUE_STATUS_LABELS.in_turn,
     icon: CircleCheckIcon,
     className: "bg-success-light text-success-dark",
   },
   extended: {
-    label: "Diperpanjang",
+    label: QUEUE_STATUS_LABELS.extended,
     icon: TimerResetIcon,
     className: "bg-warning-light text-warning-darker border border-warning-dark",
   },
   done: {
-    label: "Selesai",
+    label: QUEUE_STATUS_LABELS.done,
     icon: CheckCheckIcon,
     className: "bg-success-light text-success-dark",
   },
   canceled: {
-    label: "Dibatalkan",
+    label: QUEUE_STATUS_LABELS.canceled,
     icon: CircleXIcon,
     className: "bg-error-light text-error-dark",
   },
+  // Neutral taupe, so a missed turn does not look like a cancellation.
   no_show: {
-    label: "Tidak hadir",
-    icon: CircleXIcon,
-    className: "bg-error-light text-error-dark",
+    label: QUEUE_STATUS_LABELS.no_show,
+    icon: UserRoundXIcon,
+    className: "bg-muted-foreground text-background",
   },
 };
 

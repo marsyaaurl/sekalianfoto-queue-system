@@ -7,6 +7,8 @@ export type GeolocationErrorCode =
 export interface Coordinates {
   latitude: number
   longitude: number
+  // Radius of uncertainty in meters, as reported by the device.
+  accuracy: number
 }
 
 export class GeolocationError extends Error {
@@ -45,7 +47,11 @@ export function getCurrentPosition(): Promise<Coordinates> {
 
     navigator.geolocation.getCurrentPosition(
       ({ coords }) =>
-        resolve({ latitude: coords.latitude, longitude: coords.longitude }),
+        resolve({
+          latitude: coords.latitude,
+          longitude: coords.longitude,
+          accuracy: coords.accuracy,
+        }),
       (error) => reject(toGeolocationError(error)),
       POSITION_OPTIONS,
     )

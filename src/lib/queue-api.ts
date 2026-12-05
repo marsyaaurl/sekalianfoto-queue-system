@@ -1,3 +1,5 @@
+import type { Coordinates } from "@/lib/getCurrentPosition"
+
 const MOCK_DELAY_MS = 600
 const MOCK_TURN_AFTER_MS = 30 * 1000
 const MOCK_ESTIMATE_MINUTES = 20
@@ -23,6 +25,8 @@ export type QueueStatusValue =
 export interface CreateQueueInput {
   name: string
   phoneNumber?: string
+  // Omitted when the device gave no position; the server decides if that is acceptable.
+  location?: Coordinates
 }
 
 export interface CreatedQueue {
@@ -63,6 +67,8 @@ interface ApiErrorBody {
   error?: {
     code?: string
     message?: string
+    distance_meters?: number
+    radius_meters?: number
     details?: {
       fieldErrors?: Record<string, string[]>
     }
@@ -96,12 +102,34 @@ const CANCEL_ERRORS: ErrorMessages = {
   badRequest: "Antrean ini sudah tidak bisa dibatalkan.",
 }
 
+interface ApiErrorDetails {
+  code?: string
+  distanceMeters?: number
+  radiusMeters?: number
+}
+
 export class ApiRequestError extends Error {
   status: number
+  code?: string
+  distanceMeters?: number
+  radiusMeters?: number
 
-  constructor(message: string, status: number) {
+  constructor(message: string, status: number, details: ApiErrorDetails = {}) {
     super(message)
     this.status = status
+    this.code = details.code
+    this.distanceMeters = details.distanceMeters
+    this.radiusMeters = details.radiusMeters
+  }
+}
+
+function toErrorDetails(body: unknown): ApiErrorDetails {
+  const error = (body as ApiErrorBody | null)?.error
+
+  return {
+    code: error?.code,
+    distanceMeters: error?.distance_meters,
+    radiusMeters: error?.radius_meters,
   }
 }
 
@@ -131,6 +159,7 @@ async function requestData<T>(
     throw new ApiRequestError(
       getErrorMessage(response.status, body, messages),
       response.status,
+      toErrorDetails(body),
     )
   }
 
@@ -224,6 +253,7 @@ export async function createQueue(
       body: JSON.stringify({
         custName: input.name,
         phoneNumber: input.phoneNumber,
+        ...input.location,
       }),
     },
     CREATE_ERRORS,
