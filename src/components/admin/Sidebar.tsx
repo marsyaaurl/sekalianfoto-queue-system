@@ -86,7 +86,7 @@ export function Sidebar({ email }: SidebarProps) {
   const pathname = usePathname()
 
   return (
-    <aside className="flex min-h-screen w-64 shrink-0 flex-col bg-sidebar p-4 text-sidebar-foreground">
+    <aside className="flex h-screen w-64 shrink-0 flex-col bg-sidebar p-4 text-sidebar-foreground">
       <Image
         src="/logo.png"
         alt="Sekalian foto"

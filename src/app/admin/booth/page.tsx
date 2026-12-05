@@ -248,6 +248,7 @@ export default function AdminBoothPage() {
       <AddBoothForm
         open={isFormOpen}
         onOpenChange={setIsFormOpen}
+        branches={booths.map((booth) => booth.branch)}
         mode={formBooth ? "edit" : "create"}
         initialValues={
           formBooth

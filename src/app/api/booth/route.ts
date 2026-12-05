@@ -9,6 +9,7 @@ import {
     MIN_GEOFENCE_RADIUS_METERS,
     getBoothGeofenceResponse,
 } from "@/lib/geofence";
+import { buildBoothQrUrl } from "@/lib/booth-qr";
 
 const createBoothSchema = z.object({
     name: z.string().trim().min(5, "Booth name must be at least 5 characters."),
@@ -29,13 +30,6 @@ const createBoothSchema = z.object({
         });
     }
 });
-
-const PUBLIC_APP_URL = "https://sekalianfoto-queue-system.vercel.app";
-
-function buildQrFilePath(boothId: string): string {
-    const targetUrl = `${PUBLIC_APP_URL}/queue?idBooth=${encodeURIComponent(boothId)}`;
-    return `https://api.qrserver.com/v1/create-qr-code/?size=300x300&data=${encodeURIComponent(targetUrl)}`;
-}
 
 export async function POST(req: NextRequest) {
     try {
@@ -84,7 +78,7 @@ export async function POST(req: NextRequest) {
         });
 
         // 4. Generate a QR URL pointing to the production queue form for this booth.
-        const qrFilePath = buildQrFilePath(booth.id);
+        const qrFilePath = buildBoothQrUrl(booth.id);
 
         // 5. Save the generated QR URL into the booth record
         const updatedBooth = await prisma.booth.update({
@@ -146,6 +140,9 @@ export async function GET() {
                     id: true,
                     name: true,
                     branch: true,
+                    latitude: true,
+                    longitude: true,
+                    radiusMeters: true,
                     createdAt: true,
                 },
                 orderBy: {
@@ -175,7 +172,8 @@ export async function GET() {
         )
         const boothsWithCounts = booths.map((booth) => ({
             ...booth,
-            qrFilePath: buildQrFilePath(booth.id),
+            qrFilePath: buildBoothQrUrl(booth.id),
+            ...getBoothGeofenceResponse(booth),
             activeQueueCount: queueCountByBooth.get(booth.id) ?? 0,
         }))
 

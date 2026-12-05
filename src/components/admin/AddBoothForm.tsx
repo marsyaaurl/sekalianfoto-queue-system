@@ -57,6 +57,7 @@ export interface AddBoothFormProps {
   open: boolean
   onOpenChange: (open: boolean) => void
   onSubmit: (values: AddBoothFormValues) => void
+  branches: readonly string[]
   mode?: AddBoothFormMode
   initialValues?: AddBoothFormInitialValues
   isSubmitting?: boolean
@@ -119,6 +120,7 @@ function getNameError(name: string): string | undefined {
 interface AddBoothFieldsProps {
   onSubmit: (values: AddBoothFormValues) => void
   initialValues: AddBoothFormInitialValues
+  branches: readonly string[]
   submitLabel: string
   isSubmitting: boolean
   errorMessage: string | null
@@ -128,6 +130,7 @@ interface AddBoothFieldsProps {
 function AddBoothFields({
   onSubmit,
   initialValues,
+  branches,
   submitLabel,
   isSubmitting,
   errorMessage,
@@ -201,6 +204,7 @@ function AddBoothFields({
       </div>
       <BranchSelect
         value={fields.branch}
+        branches={branches}
         onChange={(value) => updateField("branch", value)}
       />
       <BoothLocationFields
@@ -244,6 +248,7 @@ export function AddBoothForm({
   open,
   onOpenChange,
   onSubmit,
+  branches,
   mode = "create",
   initialValues = EMPTY_VALUES,
   isSubmitting = false,
@@ -266,6 +271,7 @@ export function AddBoothForm({
         <AddBoothFields
           onSubmit={onSubmit}
           initialValues={initialValues}
+          branches={branches}
           submitLabel={submitLabel}
           isSubmitting={isSubmitting}
           errorMessage={errorMessage}

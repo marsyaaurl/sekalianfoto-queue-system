@@ -22,17 +22,16 @@ export type MutationResult<TData = void> =
 
 export type BoothLoadStatus = "loading" | "ready" | "error"
 
-// Mirrors the fields GET /api/booth selects. The geofence fields are optional
-// because the list endpoint does not select them yet; missing means "not set".
+// Mirrors the fields returned by GET /api/booth.
 interface BoothRecord {
   id: string
   name: string
   branch: string
   qrFilePath: string | null
   activeQueueCount: number
-  latitude?: number | null
-  longitude?: number | null
-  radius_meters?: number | null
+  latitude: number | null
+  longitude: number | null
+  radius_meters: number | null
 }
 
 interface ApiResponse {
@@ -103,9 +102,9 @@ function toManagedBooth(record: BoothRecord): ManagedBooth {
     branch: record.branch,
     qrFilePath: record.qrFilePath,
     activeQueueCount: record.activeQueueCount,
-    latitude: record.latitude ?? null,
-    longitude: record.longitude ?? null,
-    radius_meters: record.radius_meters ?? null,
+    latitude: record.latitude,
+    longitude: record.longitude,
+    radius_meters: record.radius_meters,
   }
 }
 
