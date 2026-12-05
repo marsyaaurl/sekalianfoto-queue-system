@@ -8,7 +8,8 @@ export type QueueActionResult =
   | { ok: true }
   | { ok: false; reason: "state-changed" | "failed" }
 
-type QueueAction = "start" | "extend" | "end"
+type SessionAction = "start" | "extend" | "end"
+type QueueAction = SessionAction | "no-show"
 type ActionOutcome = "success" | "state-changed" | "failed"
 
 // Mirrors the fields GET /api/queue selects that this hook uses.
@@ -34,12 +35,40 @@ const QUEUE_NUMBER_DIGITS = 3
 const INVALID_QUEUE_STATE_CODE = "INVALID_QUEUE_STATE"
 
 // Finished rows leave the table, as the ticket says an ended row disappears.
-const HIDDEN_STATUSES: readonly QueueEntryStatus[] = ["DONE", "CANCELED"]
+const HIDDEN_STATUSES: readonly QueueEntryStatus[] = [
+  "DONE",
+  "CANCELED",
+  "NO_SHOW",
+]
 
-const ACTION_PATHS: Record<QueueAction, string> = {
+const ACTION_PATHS: Record<SessionAction, string> = {
   start: "start-session",
   extend: "extend-session",
   end: "end-session",
+}
+
+const NO_SHOW_ENDPOINT = `${QUEUE_ENDPOINT}/no-show`
+
+// Session actions put the queue id in the path; No Show takes it in the body.
+function buildActionRequest(
+  id: string,
+  action: QueueAction,
+): { url: string; init: RequestInit } {
+  if (action === "no-show") {
+    return {
+      url: NO_SHOW_ENDPOINT,
+      init: {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id }),
+      },
+    }
+  }
+
+  return {
+    url: `${QUEUE_ENDPOINT}/${encodeURIComponent(id)}/${ACTION_PATHS[action]}`,
+    init: { method: "PATCH" },
+  }
 }
 
 function formatQueueNumber(queueNumber: number): string {
@@ -82,10 +111,8 @@ async function sendQueueAction(
   action: QueueAction,
 ): Promise<ActionOutcome> {
   try {
-    const response = await fetch(
-      `${QUEUE_ENDPOINT}/${encodeURIComponent(id)}/${ACTION_PATHS[action]}`,
-      { method: "PATCH" },
-    )
+    const { url, init } = buildActionRequest(id, action)
+    const response = await fetch(url, init)
     if (response.ok) return "success"
 
     const body: { error?: { code?: string } } | null = await response
@@ -163,9 +190,10 @@ export function useAdminQueue(
     setPendingEntryId(null)
     isMutatingRef.current = false
 
+    refetch()
+    // Reload on failure too: the row may have been changed by another admin.
     if (outcome === "failed") return { ok: false, reason: "failed" }
 
-    refetch()
     onMutated?.()
     return outcome === "success"
       ? { ok: true }
@@ -183,5 +211,6 @@ export function useAdminQueue(
     startSession: (id: string) => runAction(id, "start"),
     extendSession: (id: string) => runAction(id, "extend"),
     endSession: (id: string) => runAction(id, "end"),
+    markNoShow: (id: string) => runAction(id, "no-show"),
   }
 }

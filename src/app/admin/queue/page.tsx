@@ -4,6 +4,7 @@ import { useState, type ReactNode } from "react"
 
 import { BoothFilter } from "@/components/admin/BoothFilter"
 import { EndSessionDialog } from "@/components/admin/EndSessionDialog"
+import { NoShowDialog } from "@/components/admin/NoShowDialog"
 import { QueueTable, type QueueEntry } from "@/components/admin/QueueTable"
 import { Button } from "@/components/ui/button"
 import {
@@ -12,9 +13,10 @@ import {
   type QueueLoadStatus,
 } from "@/hooks/useAdminQueue"
 import { useBooths, type BoothLoadStatus, type ManagedBooth } from "@/hooks/useBooths"
+import { NO_SHOW_MESSAGES } from "@/lib/admin-messages"
 import { cn } from "@/lib/utils"
 
-type NoticeTone = "info" | "error"
+type NoticeTone = "info" | "error" | "success"
 
 interface Notice {
   tone: NoticeTone
@@ -31,6 +33,7 @@ const GENERIC_ERROR_MESSAGE = "Terjadi kesalahan. Coba lagi."
 const NOTICE_STYLES: Record<NoticeTone, string> = {
   info: "bg-muted text-foreground",
   error: "border-destructive/50 bg-destructive/10 text-destructive",
+  success: "border-success-dark/30 bg-success-light text-success-dark",
 }
 
 // Falls back to the first booth, so a missing selection never leaves the table blank.
@@ -152,15 +155,20 @@ function QueueMonitoringSection() {
   } = useBooths()
   const [selectedBoothId, setSelectedBoothId] = useState<string | null>(null)
   const [endTargetId, setEndTargetId] = useState<string | null>(null)
+  const [noShowTargetId, setNoShowTargetId] = useState<string | null>(null)
   const [notice, setNotice] = useState<Notice | null>(null)
 
   const activeBoothId = resolveSelectedBoothId(booths, selectedBoothId)
   const queue = useAdminQueue(activeBoothId, refetchBooths)
 
   const endTarget = queue.entries.find((entry) => entry.id === endTargetId)
+  const noShowTarget = queue.entries.find((entry) => entry.id === noShowTargetId)
 
-  const showResult = (result: QueueActionResult) => {
-    if (result.ok) return
+  const showResult = (result: QueueActionResult, successMessage?: string) => {
+    if (result.ok) {
+      if (successMessage) setNotice({ tone: "success", message: successMessage })
+      return
+    }
     if (result.reason === "state-changed") {
       setEndTargetId(null)
       setNotice({ tone: "info", message: STATE_CHANGED_MESSAGE })
@@ -182,6 +190,15 @@ function QueueMonitoringSection() {
     if (endTargetId === null) return
     setEndTargetId(null)
     runAction(queue.endSession, endTargetId)
+  }
+
+  // Unlike End Session, the dialog stays open until the request settles.
+  const handleConfirmNoShow = async () => {
+    if (noShowTarget === undefined) return
+    setNotice(null)
+    const result = await queue.markNoShow(noShowTarget.id)
+    setNoShowTargetId(null)
+    showResult(result, NO_SHOW_MESSAGES.success(noShowTarget.queueNumber))
   }
 
   return (
@@ -214,6 +231,7 @@ function QueueMonitoringSection() {
             onStartSession={(id) => runAction(queue.startSession, id)}
             onExtendSession={(id) => runAction(queue.extendSession, id)}
             onEndSession={setEndTargetId}
+            onNoShow={setNoShowTargetId}
           />
         }
       />
@@ -226,6 +244,18 @@ function QueueMonitoringSection() {
         queueNumber={endTarget?.queueNumber ?? ""}
         nextQueueNumber={findNextWaitingNumber(queue.entries)}
         onConfirm={handleConfirmEnd}
+      />
+
+      <NoShowDialog
+        open={noShowTarget !== undefined}
+        onOpenChange={(open) => {
+          if (!open) setNoShowTargetId(null)
+        }}
+        customerName={noShowTarget?.name ?? ""}
+        isSubmitting={
+          noShowTargetId !== null && queue.pendingEntryId === noShowTargetId
+        }
+        onConfirm={handleConfirmNoShow}
       />
     </div>
   )

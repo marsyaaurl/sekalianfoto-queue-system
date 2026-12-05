@@ -2,21 +2,53 @@
 
 import { useId, useState, type FormEvent } from "react"
 
+import { BoothLocationFields } from "@/components/admin/BoothLocationFields"
+import { BranchSelect } from "@/components/admin/BranchSelect"
+import { FieldError } from "@/components/admin/FieldError"
+import {
+  FORM_INPUT_CLASS,
+  FORM_LABEL_CLASS,
+} from "@/components/admin/form-styles"
+import { RadiusField } from "@/components/admin/RadiusField"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
   DialogClose,
   DialogContent,
+  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { useCurrentLocation } from "@/hooks/useCurrentLocation"
+import {
+  BOOTH_FORM_MESSAGES,
+  BOOTH_VALIDATION_MESSAGES,
+} from "@/lib/admin-messages"
+import { DEFAULT_BRANCH } from "@/lib/branches"
+import {
+  DEFAULT_RADIUS_INPUT,
+  formatCoordinate,
+  parseBoothLocationInput,
+  type BoothLocationErrors,
+  type BoothLocationValues,
+} from "@/lib/booth-location"
+import type { Coordinates } from "@/lib/getCurrentPosition"
 
-export interface AddBoothFormValues {
+export interface AddBoothFormValues extends BoothLocationValues {
   name: string
   branch: string
+}
+
+// radius_meters is null for a booth without coordinates, so the form falls back to the default.
+export interface AddBoothFormInitialValues {
+  name: string
+  branch: string
+  latitude: number | null
+  longitude: number | null
+  radius_meters: number | null
 }
 
 export type AddBoothFormMode = "create" | "edit"
@@ -26,32 +58,67 @@ export interface AddBoothFormProps {
   onOpenChange: (open: boolean) => void
   onSubmit: (values: AddBoothFormValues) => void
   mode?: AddBoothFormMode
-  initialValues?: AddBoothFormValues
+  initialValues?: AddBoothFormInitialValues
   isSubmitting?: boolean
   errorMessage?: string | null
 }
 
-const NAME_REQUIRED_ERROR = "Nama booth wajib diisi."
-const EMPTY_VALUES: AddBoothFormValues = { name: "", branch: "" }
+// Every input is held as text and parsed on submit.
+interface FormFields {
+  name: string
+  branch: string
+  latitude: string
+  longitude: string
+  radius: string
+}
 
-// The edit copy is a placeholder: no design exists for it yet.
+type FormErrors = BoothLocationErrors & { name?: string }
+
+const EMPTY_VALUES: AddBoothFormInitialValues = {
+  name: "",
+  branch: DEFAULT_BRANCH,
+  latitude: null,
+  longitude: null,
+  radius_meters: null,
+}
+
 const MODE_COPY: Record<
   AddBoothFormMode,
   { title: string; submitLabel: string }
 > = {
-  create: { title: "Tambah booth baru", submitLabel: "Simpan booth" },
-  edit: { title: "Edit booth", submitLabel: "Simpan perubahan" },
+  create: {
+    title: BOOTH_FORM_MESSAGES.createTitle,
+    submitLabel: BOOTH_FORM_MESSAGES.submitCreate,
+  },
+  edit: {
+    title: BOOTH_FORM_MESSAGES.editTitle,
+    submitLabel: BOOTH_FORM_MESSAGES.submitEdit,
+  },
 }
-const LABEL_CLASS = "text-base font-semibold"
-const INPUT_CLASS = "h-11 bg-card px-3"
 
-function getNameError(name: string): string | null {
-  return name.trim() === "" ? NAME_REQUIRED_ERROR : null
+function toFields(values: AddBoothFormInitialValues): FormFields {
+  return {
+    name: values.name,
+    branch: values.branch,
+    // String() keeps the stored precision; rounding here would alter data on a plain edit.
+    latitude: values.latitude === null ? "" : String(values.latitude),
+    longitude: values.longitude === null ? "" : String(values.longitude),
+    radius:
+      values.radius_meters === null
+        ? DEFAULT_RADIUS_INPUT
+        : String(values.radius_meters),
+  }
+}
+
+function getNameError(name: string): string | undefined {
+  return name.trim() === ""
+    ? BOOTH_VALIDATION_MESSAGES.nameRequired
+    : undefined
 }
 
 interface AddBoothFieldsProps {
   onSubmit: (values: AddBoothFormValues) => void
-  initialValues: AddBoothFormValues
+  initialValues: AddBoothFormInitialValues
   submitLabel: string
   isSubmitting: boolean
   errorMessage: string | null
@@ -65,60 +132,93 @@ function AddBoothFields({
   isSubmitting,
   errorMessage,
 }: AddBoothFieldsProps) {
-  const [name, setName] = useState(initialValues.name)
-  const [branch, setBranch] = useState(initialValues.branch)
-  const [nameError, setNameError] = useState<string | null>(null)
+  const [fields, setFields] = useState(() => toFields(initialValues))
+  const [errors, setErrors] = useState<FormErrors>({})
 
   const nameId = useId()
   const nameErrorId = useId()
-  const branchId = useId()
+
+  const updateField = (field: keyof FormFields, value: string) => {
+    setFields((current) => ({ ...current, [field]: value }))
+    setErrors((current) => ({ ...current, [field]: undefined }))
+  }
+
+  const fillCoordinates = ({ latitude, longitude }: Coordinates) => {
+    setFields((current) => ({
+      ...current,
+      latitude: formatCoordinate(latitude),
+      longitude: formatCoordinate(longitude),
+    }))
+    setErrors((current) => ({
+      ...current,
+      latitude: undefined,
+      longitude: undefined,
+    }))
+  }
+
+  const location = useCurrentLocation(fillCoordinates)
+  const isLocating = location.state.status === "loading"
+
+  const updateCoordinate = (field: "latitude" | "longitude", value: string) => {
+    location.dismissSuccess()
+    updateField(field, value)
+  }
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    const error = getNameError(name)
-    setNameError(error)
-    if (error) return
-    onSubmit({ name: name.trim(), branch: branch.trim() })
-  }
+    const nameError = getNameError(fields.name)
+    const locationResult = parseBoothLocationInput(fields)
 
-  function handleNameChange(value: string) {
-    setName(value)
-    if (nameError) setNameError(null)
+    setErrors({
+      name: nameError,
+      ...(locationResult.ok ? {} : locationResult.errors),
+    })
+    if (nameError || !locationResult.ok) return
+
+    onSubmit({
+      name: fields.name.trim(),
+      branch: fields.branch.trim(),
+      ...locationResult.data,
+    })
   }
 
   return (
-    <form onSubmit={handleSubmit} className="grid gap-6">
+    <form onSubmit={handleSubmit} className="grid gap-5">
       <div className="grid gap-2">
-        <Label htmlFor={nameId} className={LABEL_CLASS}>
-          Nama Booth
+        <Label htmlFor={nameId} className={FORM_LABEL_CLASS}>
+          {BOOTH_FORM_MESSAGES.nameLabel}
         </Label>
         <Input
           id={nameId}
-          className={INPUT_CLASS}
-          placeholder="Contoh: Booth A"
-          value={name}
-          onChange={(event) => handleNameChange(event.target.value)}
-          aria-invalid={nameError !== null}
-          aria-describedby={nameError ? nameErrorId : undefined}
+          className={FORM_INPUT_CLASS}
+          placeholder={BOOTH_FORM_MESSAGES.namePlaceholder}
+          value={fields.name}
+          onChange={(event) => updateField("name", event.target.value)}
+          aria-invalid={errors.name !== undefined}
+          aria-describedby={errors.name ? nameErrorId : undefined}
         />
-        {nameError && (
-          <p id={nameErrorId} className="text-sm text-destructive">
-            {nameError}
-          </p>
-        )}
+        {errors.name && <FieldError id={nameErrorId} message={errors.name} />}
       </div>
-      <div className="grid gap-2">
-        <Label htmlFor={branchId} className={LABEL_CLASS}>
-          Cabang
-        </Label>
-        <Input
-          id={branchId}
-          className={INPUT_CLASS}
-          placeholder="Contoh: Tangerang"
-          value={branch}
-          onChange={(event) => setBranch(event.target.value)}
-        />
-      </div>
+      <BranchSelect
+        value={fields.branch}
+        onChange={(value) => updateField("branch", value)}
+      />
+      <BoothLocationFields
+        latitude={fields.latitude}
+        longitude={fields.longitude}
+        locationState={location.state}
+        onLatitudeChange={(value) => updateCoordinate("latitude", value)}
+        onLongitudeChange={(value) => updateCoordinate("longitude", value)}
+        onUseCurrentLocation={location.requestLocation}
+        latitudeError={errors.latitude}
+        longitudeError={errors.longitude}
+      />
+      <RadiusField
+        value={fields.radius}
+        onChange={(value) => updateField("radius", value)}
+        disabled={isLocating}
+        error={errors.radius}
+      />
       {errorMessage && (
         <p role="alert" className="text-sm text-destructive">
           {errorMessage}
@@ -130,7 +230,7 @@ function AddBoothFields({
             <Button type="button" variant="outline" disabled={isSubmitting} />
           }
         >
-          Batal
+          {BOOTH_FORM_MESSAGES.cancel}
         </DialogClose>
         <Button type="submit" disabled={isSubmitting}>
           {submitLabel}
@@ -158,9 +258,10 @@ export function AddBoothForm({
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent showCloseButton={false}>
+      <DialogContent>
         <DialogHeader>
           <DialogTitle className="text-2xl">{title}</DialogTitle>
+          <DialogDescription>{BOOTH_FORM_MESSAGES.subtitle}</DialogDescription>
         </DialogHeader>
         <AddBoothFields
           onSubmit={onSubmit}
