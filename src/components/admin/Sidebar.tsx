@@ -16,6 +16,7 @@ interface NavItem {
 const NAV_ITEMS: readonly NavItem[] = [
   { label: "Antrean", href: "/admin/queue" },
   { label: "Booth", href: "/admin/booth" },
+  { label: "History", href: "/admin/history" },
 ]
 
 const LOGO_WIDTH = 150

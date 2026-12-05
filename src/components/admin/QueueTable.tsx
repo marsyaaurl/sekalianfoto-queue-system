@@ -10,6 +10,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
+import { NO_SHOW_MESSAGES } from "@/lib/admin-messages"
 import { cn } from "@/lib/utils"
 
 export type QueueEntryStatus =
@@ -18,6 +19,7 @@ export type QueueEntryStatus =
   | "EXTENDED"
   | "DONE"
   | "CANCELED"
+  | "NO_SHOW"
 
 export interface QueueEntry {
   id: string
@@ -32,6 +34,7 @@ export interface QueueTableProps {
   onStartSession: (id: string) => void
   onExtendSession: (id: string) => void
   onEndSession: (id: string) => void
+  onNoShow: (id: string) => void
   pendingEntryId?: string | null
 }
 
@@ -39,6 +42,7 @@ export interface RowActionAvailability {
   canStart: boolean
   canExtend: boolean
   canEnd: boolean
+  canNoShow: boolean
 }
 
 const EXTEND_SESSION_MINUTES = 5
@@ -54,16 +58,24 @@ const NO_ACTIONS: RowActionAvailability = {
   canStart: false,
   canExtend: false,
   canEnd: false,
+  canNoShow: false,
 }
-const ACTIVE_ROW_ACTIONS: RowActionAvailability = {
+// The API only accepts No Show while the customer is IN_TURN, not once extended.
+const IN_TURN_ROW_ACTIONS: RowActionAvailability = {
   canStart: false,
   canExtend: true,
   canEnd: true,
+  canNoShow: true,
+}
+const EXTENDED_ROW_ACTIONS: RowActionAvailability = {
+  ...IN_TURN_ROW_ACTIONS,
+  canNoShow: false,
 }
 const START_ROW_ACTIONS: RowActionAvailability = {
   canStart: true,
   canExtend: false,
   canEnd: false,
+  canNoShow: false,
 }
 
 interface StatusPill {
@@ -84,6 +96,11 @@ const STATUS_PILLS: Record<QueueEntryStatus, StatusPill> = {
   },
   CANCELED: {
     label: "Dibatalkan",
+    variant: "outline",
+    className: "text-muted-foreground",
+  },
+  NO_SHOW: {
+    label: NO_SHOW_MESSAGES.statusLabel,
     variant: "outline",
     className: "text-muted-foreground",
   },
@@ -110,7 +127,8 @@ export function getRowActions(
   entry: QueueEntry,
   entries: QueueEntry[]
 ): RowActionAvailability {
-  if (isActiveEntry(entry)) return ACTIVE_ROW_ACTIONS
+  if (entry.status === "IN_TURN") return IN_TURN_ROW_ACTIONS
+  if (isActiveEntry(entry)) return EXTENDED_ROW_ACTIONS
   if (entry.status !== "WAITING") return NO_ACTIONS
   if (entries.some(isActiveEntry)) return NO_ACTIONS
 
@@ -136,6 +154,7 @@ interface RowActionsProps {
   onStartSession: (id: string) => void
   onExtendSession: (id: string) => void
   onEndSession: (id: string) => void
+  onNoShow: (id: string) => void
 }
 
 function RowActions({
@@ -145,6 +164,7 @@ function RowActions({
   onStartSession,
   onExtendSession,
   onEndSession,
+  onNoShow,
 }: RowActionsProps) {
   return (
     <div className="flex items-center gap-2">
@@ -179,6 +199,15 @@ function RowActions({
           End session
         </Button>
       )}
+      <Button
+        variant="outline"
+        size="sm"
+        className={ROW_BUTTON_CLASS}
+        disabled={isPending || !actions.canNoShow}
+        onClick={() => onNoShow(entry.id)}
+      >
+        {NO_SHOW_MESSAGES.rowButton}
+      </Button>
     </div>
   )
 }
@@ -201,6 +230,7 @@ export function QueueTable({
   onStartSession,
   onExtendSession,
   onEndSession,
+  onNoShow,
   pendingEntryId = null,
 }: QueueTableProps) {
   return (
@@ -243,6 +273,7 @@ export function QueueTable({
                   onStartSession={onStartSession}
                   onExtendSession={onExtendSession}
                   onEndSession={onEndSession}
+                  onNoShow={onNoShow}
                 />
               </TableCell>
             </TableRow>
